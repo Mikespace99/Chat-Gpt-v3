@@ -1,0 +1,184 @@
+{% extends "base_dashboard.html" %}
+
+{% block title %}Parametri AI – {{ tenant.business_name if tenant else "Studio" }}{% endblock %}
+{% block mobile_title %}Parametri AI{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto p-6 space-y-6">
+  <div class="flex items-center justify-between">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-800">Parametri Studio & Assistente AI</h1>
+      <p class="text-sm text-slate-500 mt-1">Configura il comportamento del bot WhatsApp, i contatti e le regole di prenotazione.</p>
+    </div>
+    <button id="btn-save" type="button"
+      class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg shadow-sm transition">
+      Salva Parametri
+    </button>
+  </div>
+
+  <div id="alert-box" class="hidden p-4 rounded-lg text-sm font-medium"></div>
+
+  <form id="parametri-form" class="space-y-6">
+    <!-- SCHEDA 1: IDENTITÀ E CONTATTI (MOSTRATI NEL MESSAGGIO DI BENVENUTO) -->
+    <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+      <h2 class="text-lg font-semibold text-slate-800 border-b pb-2">1. Identità e Contatti (Intestazione WhatsApp)</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Nome Studio / Attività *</label>
+          <input type="text" id="business_name" required
+            class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Specializzazione / Sottotitolo</label>
+          <input type="text" id="specialty" placeholder="es. Studio Dentistico"
+            class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Nome Assistente Virtuale</label>
+          <input type="text" id="assistant_name" placeholder="es. Giulia"
+            class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Telefono Contatto (senza +39)</label>
+          <input type="text" id="phone" placeholder="es. 021234567"
+            class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Email Studio</label>
+          <input type="email" id="email" placeholder="es. info@studio.it"
+            class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Sito Web</label>
+          <input type="text" id="website" placeholder="es. www.studiorossi.it"
+            class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+        </div>
+      </div>
+    </div>
+
+    <!-- SCHEDA 2: COMPORTAMENTO MESSAGGI WHATSAPP -->
+    <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+      <h2 class="text-lg font-semibold text-slate-800 border-b pb-2">2. Comportamento Assistente WhatsApp</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Reset Intestazione Benvenuto (minuti)</label>
+          <input type="number" id="welcome_reset_minutes" min="0" step="1"
+            class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+          <p class="text-xs text-slate-500 mt-1">
+            Dopo quanti minuti di inattività rimostrare la scheda dello studio (es. <strong>2</strong> per test, <strong>720</strong> = 12 ore, <strong>1440</strong> = 24 ore).
+          </p>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Limite Prenotazioni Attive per Cliente</label>
+          <input type="number" id="max_active_bookings_per_customer" min="1" max="10"
+            class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+          <p class="text-xs text-slate-500 mt-1">
+            Numero massimo di appuntamenti futuri contemporanei prenotabili via WhatsApp (default: 2).
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- SCHEDA 3: REGOLE AGENDA E PRENOTAZIONI -->
+    <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+      <h2 class="text-lg font-semibold text-slate-800 border-b pb-2">3. Regole Agenda e Disponibilità</h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Preavviso minimo (ore)</label>
+          <input type="number" id="min_lead_hours" min="0" max="72"
+            class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+          <p class="text-xs text-slate-500 mt-1">Ore minime di anticipo per prenotare.</p>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Orizzonte ricerca (giorni)</label>
+          <input type="number" id="slot_search_days" min="7" max="90"
+            class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+          <p class="text-xs text-slate-500 mt-1">Quanti giorni nel futuro proporre.</p>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Max appuntamenti al giorno</label>
+          <input type="number" id="max_appointments_per_day" min="1" max="100"
+            class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+          <p class="text-xs text-slate-500 mt-1">Limite giornaliero totale in agenda.</p>
+        </div>
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+<script>
+let currentFullConfig = null;
+
+function showAlert(msg, isError = false) {
+  const box = document.getElementById("alert-box");
+  box.textContent = msg;
+  box.className = isError
+    ? "p-4 rounded-lg text-sm font-medium bg-red-50 text-red-700 border border-red-200"
+    : "p-4 rounded-lg text-sm font-medium bg-emerald-50 text-emerald-700 border border-emerald-200";
+  box.classList.remove("hidden");
+  setTimeout(() => box.classList.add("hidden"), 4000);
+}
+
+async function loadParams() {
+  try {
+    const res = await fetch("/api/config");
+    if (!res.ok) throw new Error("Errore caricamento configurazione");
+    currentFullConfig = await res.json();
+    const t = currentFullConfig.tenant || {};
+    const info = t.info || {};
+
+    document.getElementById("business_name").value = t.business_name || "";
+    document.getElementById("specialty").value = t.specialty || "";
+    document.getElementById("assistant_name").value = t.assistant_name || "Assistente";
+    document.getElementById("phone").value = info.phone || "";
+    document.getElementById("email").value = info.email || "";
+    document.getElementById("website").value = info.website || "";
+
+    document.getElementById("welcome_reset_minutes").value = info.welcome_reset_minutes ?? 720;
+    document.getElementById("max_active_bookings_per_customer").value = info.max_active_bookings_per_customer ?? 2;
+
+    document.getElementById("min_lead_hours").value = t.min_lead_hours ?? 2;
+    document.getElementById("slot_search_days").value = t.slot_search_days ?? 30;
+    document.getElementById("max_appointments_per_day").value = t.max_appointments_per_day ?? 12;
+  } catch (err) {
+    showAlert("Impossibile caricare i parametri: " + err.message, true);
+  }
+}
+
+document.getElementById("btn-save").addEventListener("click", async () => {
+  if (!currentFullConfig) return;
+  const btn = document.getElementById("btn-save");
+  btn.disabled = true;
+  btn.textContent = "Salvataggio...";
+
+  const t = currentFullConfig.tenant || {};
+  const existingInfo = Object.assign({}, t.info || {});
+
+  const welcomeReset = parseInt(document.getElementById("welcome_reset_minutes").value, 10);
+  const maxBookings = parseInt(document.getElementById("max_active_bookings_per_customer").value, 10);
+
+  existingInfo.website = document.getElementById("website").value.trim();
+  existingInfo.welcome_reset_minutes = isNaN(welcomeReset) ? 720 : welcomeReset;
+  existingInfo.max_active_bookings_per_customer = isNaN(maxBookings) ? 2 : maxBookings;
+
+  const payload = {
+    tenant: {
+      business_name: document.getElementById("business_name").value.trim(),
+      specialty: document.getElementById("specialty").value.trim() || null,
+      assistant_name: document.getElementById("assistant_name").value.trim() || "Assistente",
+      timezone: t.timezone || "Europe/Rome",
+      language: t.language || "it",
+      min_lead_hours: parseInt(document.getElementById("min_lead_hours").value, 10) || 2,
+      slot_search_days: parseInt(document.getElementById("slot_search_days").value, 10) || 30,
+      max_appointments_per_day: parseInt(document.getElementById("max_appointments_per_day").value, 10) || 12,
+      welcome_reset_minutes: existingInfo.welcome_reset_minutes,
+      phone: document.getElementById("phone").value.trim(),
+      email: document.getElementById("email").value.trim(),
+      whatsapp_number: existingInfo.whatsapp_number || null,
+      info: existingInfo,
+    },
+    locations: currentFullConfig.locations || [],
+    working_hours: currentFullConfig.working_hours || [],
+    services: currentFullConfig.services || [],
