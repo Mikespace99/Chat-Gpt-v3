@@ -477,8 +477,8 @@ def respond(
     tz = ZoneInfo(tz_name)
     now_dt = datetime.now(tz)
 
-    # Verifica se è il primo messaggio in assoluto
-    # oppure se è trascorso il tempo di attesa configurato
+    # Verifica se è il primo messaggio o se è trascorso
+    # il tempo di reset configurato
 
     is_first_reply = len(history) == 0
     last_ts = state.get("last_interaction_at")
@@ -487,9 +487,7 @@ def respond(
         try:
             last_dt = datetime.fromisoformat(last_ts)
 
-            if (
-                now_dt - last_dt
-            ) >= timedelta(minutes=reset_minutes):
+            if (now_dt - last_dt) >= timedelta(minutes=reset_minutes):
                 is_first_reply = True
 
         except Exception:
@@ -509,7 +507,11 @@ def respond(
         if is_first_reply else ""
     )
 
-       for _ in range(5):
+    # ========================================================
+    # CICLO PRINCIPALE OPENAI
+    # ========================================================
+
+    for _ in range(5):
 
         response = client.chat.completions.create(
             model="gpt-4o",
@@ -545,6 +547,10 @@ def respond(
             msg.model_dump(exclude_none=True)
         )
 
+        # ====================================================
+        # ESECUZIONE TOOLS
+        # ====================================================
+
         for tc in msg.tool_calls:
 
             fn_name = tc.function.name
@@ -554,6 +560,10 @@ def respond(
             )
 
             try:
+
+                # --------------------------------------------
+                # RECUPERA APPUNTAMENTI
+                # --------------------------------------------
 
                 if fn_name == "get_my_appointments":
 
@@ -576,6 +586,10 @@ def respond(
                         "active_future_count": len(appts),
                         "max_allowed": 2,
                     }
+
+                # --------------------------------------------
+                # VERIFICA DISPONIBILITÀ
+                # --------------------------------------------
 
                 elif fn_name == "check_free_slots":
 
@@ -601,6 +615,10 @@ def respond(
                         "available_slots_by_date": slots_map
                     }
 
+                # --------------------------------------------
+                # NUOVA PRENOTAZIONE
+                # --------------------------------------------
+
                 elif fn_name == "book_appointment":
 
                     existing = list_upcoming_for_customer(
@@ -613,7 +631,11 @@ def respond(
                     if len(existing) >= 2:
 
                         tool_result = {
-                            "error": "LIMITE_RAGGIUNTO: Il cliente ha già 2 appuntamenti futuri fissati."
+                            "error": (
+                                "LIMITE_RAGGIUNTO: Il cliente ha già "
+                                "2 appuntamenti futuri fissati. "
+                                "Non è possibile fissarne un terzo."
+                            )
                         }
 
                     else:
@@ -667,6 +689,10 @@ def respond(
                             "appointment": res,
                         }
 
+                # --------------------------------------------
+                # SPOSTAMENTO APPUNTAMENTO
+                # --------------------------------------------
+
                 elif fn_name == "reschedule_appointment":
 
                     res = reschedule_owned_appointment(
@@ -684,6 +710,10 @@ def respond(
                         ),
                         "appointment": res,
                     }
+
+                # --------------------------------------------
+                # CANCELLAZIONE APPUNTAMENTO
+                # --------------------------------------------
 
                 elif fn_name == "cancel_appointment":
 
@@ -711,7 +741,10 @@ def respond(
                 if is_overlap_error(exc):
 
                     tool_result = {
-                        "error": "Slot appena occupato da un altro cliente, scegli un altro orario."
+                        "error": (
+                            "Slot appena occupato da un altro cliente, "
+                            "scegli un altro orario."
+                        )
                     }
 
                 else:
@@ -719,6 +752,10 @@ def respond(
                     tool_result = {
                         "error": str(exc)
                     }
+
+            # -----------------------------------------------
+            # RISULTATO TOOL
+            # -----------------------------------------------
 
             messages.append({
                 "role": "tool",
@@ -729,6 +766,10 @@ def respond(
                     default=str,
                 ),
             })
+
+    # ========================================================
+    # RISPOSTA DI FALLBACK
+    # ========================================================
 
     fallback = (
         "Scusa, ho avuto un piccolo problema tecnico. Puoi ripetere?"
