@@ -472,7 +472,7 @@ def respond(
         if customer_name
         else "Nome titolare numero WhatsApp: SCONOSCIUTO (chiedi nome e cognome prima di confermare)."
     )
-        history = list(state.get("messages", list()))
+    history = list(state.get("messages", list()))
 
     tz = ZoneInfo(tz_name)
     now_dt = datetime.now(tz)
