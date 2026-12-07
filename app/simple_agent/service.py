@@ -20,9 +20,6 @@ from app.supabase_client import get_supabase
 client = OpenAI(api_key=Config.OPENAI_API_KEY)
 
 
-# ==============================================================================
-# 1. STATO CONVERSAZIONE MINIMALE
-# ==============================================================================
 def new_state(existing_context: dict | None = None) -> dict:
     if not existing_context or not isinstance(existing_context, dict):
         return {"messages": list(), "last_interaction_at": None}
@@ -32,9 +29,6 @@ def new_state(existing_context: dict | None = None) -> dict:
     }
 
 
-# ==============================================================================
-# 2. HELPER AGGIORNAMENTO NOMI SU CUSTOMERS (person_1, person_2)
-# ==============================================================================
 def _sync_customer_persons(customer: dict, new_person_name: str) -> None:
     clean_name = (new_person_name or "").strip()
     if not clean_name:
@@ -61,9 +55,6 @@ def _sync_customer_persons(customer: dict, new_person_name: str) -> None:
         sb.table("customers").update(updates).eq("id", cid).execute()
 
 
-# ==============================================================================
-# 3. CALENDARIO A 30 GIORNI + ORARI SETTIMANALI NEL PROMPT + WELCOME HEADER
-# ==============================================================================
 def _parse_tenant_info(tenant: dict) -> dict:
     info = tenant.get("info") or {}
     if isinstance(info, str):
@@ -75,7 +66,6 @@ def _parse_tenant_info(tenant: dict) -> dict:
 
 
 def _build_tenant_welcome_header(tenant: dict, knowledge: dict) -> str:
-    """Costruisce l'intestazione con i dati del tenant da mostrare a inizio sessione."""
     business_name = (tenant.get("business_name") or "").strip()
     specialty = (tenant.get("specialty") or "").strip()
     info = _parse_tenant_info(tenant)
@@ -91,7 +81,6 @@ def _build_tenant_welcome_header(tenant: dict, knowledge: dict) -> str:
             header += f" – _{specialty}_"
         lines.append(header)
 
-    # Sedi da knowledge (tabella locations)
     locations = knowledge.get("locations") or []
     if locations:
         for loc in locations:
@@ -103,7 +92,6 @@ def _build_tenant_welcome_header(tenant: dict, knowledge: dict) -> str:
                 prefix = f"📍 *{loc_name}:* " if (loc_name and len(locations) > 1) else "📍 "
                 lines.append(f"{prefix}{', '.join(addr_parts)}")
 
-    # Contatti da tenant.info
     contacts = []
     if phone:
         contacts.append(f"📞 {phone}")
@@ -114,7 +102,6 @@ def _build_tenant_welcome_header(tenant: dict, knowledge: dict) -> str:
     if contacts:
         lines.append(" | ".join(contacts))
 
-    # Orari: mostra SOLO i giorni in cui è realmente aperto e uniforma i trattini
     wh_text = (knowledge.get("working_hours_text") or "").strip()
     if wh_text and "Nessun orario" not in wh_text:
         open_days = []
@@ -280,20 +267,13 @@ def _compute_free_slots_range(
     return result
 
 
-# ==============================================================================
-# 4. TOOL SQL DISPONIBILI PER L'AI
-# ==============================================================================
 TOOLS = [
     {
         "type": "function",
         "function": {
             "name": "get_my_appointments",
             "description": "Recupera gli appuntamenti futuri confermati di questo cliente e verifica quanti ne ha attivi.",
-            "parameters": {
-                "type": "object",
-                "properties": {},
-                "required": [],
-            },
+            "parameters": {"type": "object", "properties": dict(), "required": list()},
         },
     },
     {
@@ -304,18 +284,9 @@ TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "date_from": {
-                        "type": "string",
-                        "description": "Data inizio YYYY-MM-DD",
-                    },
-                    "date_to": {
-                        "type": "string",
-                        "description": "Data fine YYYY-MM-DD",
-                    },
-                    "service_name": {
-                        "type": "string",
-                        "description": "Nome esatto del servizio scelto",
-                    },
+                    "date_from": {"type": "string", "description": "Data inizio YYYY-MM-DD"},
+                    "date_to": {"type": "string", "description": "Data fine YYYY-MM-DD (uguale a date_from per un solo giorno)"},
+                    "service_name": {"type": "string", "description": "Nome esatto del servizio scelto"},
                 },
                 "required": ["date_from", "date_to"],
             },
@@ -325,33 +296,20 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "book_appointment",
-            "description": "Salva una nuova prenotazione SOLO dopo conferma esplicita del cliente (massimo 2 appuntamenti futuri per cliente).",
+    {
+        "type": "function",
+        "function": {
+            "name": "book_appointment",
+            "description": "Salva una nuova prenotazione nel database SOLO dopo conferma esplicita del cliente (massimo 2 appuntamenti futuri per cliente).",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "date": {
-                        "type": "string",
-                        "description": "YYYY-MM-DD",
-                    },
-                    "time": {
-                        "type": "string",
-                        "description": "HH:MM",
-                    },
-                    "service_name": {
-                        "type": "string",
-                        "description": "Nome esatto del servizio",
-                    },
-                    "person_name": {
-                        "type": "string",
-                        "description": "Nome e cognome della persona per cui si prenota",
-                    },
+                    "date": {"type": "string", "description": "YYYY-MM-DD"},
+                    "time": {"type": "string", "description": "HH:MM"},
+                    "service_name": {"type": "string", "description": "Nome esatto del servizio"},
+                    "person_name": {"type": "string", "description": "Nome e cognome della persona per cui si prenota"},
                 },
-                "required": [
-                    "date",
-                    "time",
-                    "service_name",
-                    "person_name",
-                ],
+                "required": ["date", "time", "service_name", "person_name"],
             },
         },
     },
@@ -363,24 +321,11 @@ TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "appointment_id": {
-                        "type": "string",
-                        "description": "UUID dell'appuntamento da spostare",
-                    },
-                    "new_date": {
-                        "type": "string",
-                        "description": "Nuova data YYYY-MM-DD",
-                    },
-                    "new_time": {
-                        "type": "string",
-                        "description": "Nuovo orario HH:MM",
-                    },
+                    "appointment_id": {"type": "string", "description": "UUID dell'appuntamento da spostare"},
+                    "new_date": {"type": "string", "description": "Nuova data YYYY-MM-DD"},
+                    "new_time": {"type": "string", "description": "Nuovo orario HH:MM"},
                 },
-                "required": [
-                    "appointment_id",
-                    "new_date",
-                    "new_time",
-                ],
+                "required": ["appointment_id", "new_date", "new_time"],
             },
         },
     },
@@ -392,19 +337,14 @@ TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "appointment_id": {
-                        "type": "string",
-                        "description": "UUID dell'appuntamento da cancellare",
-                    },
+                    "appointment_id": {"type": "string", "description": "UUID dell'appuntamento da cancellare"},
                 },
                 "required": ["appointment_id"],
             },
         },
     },
 ]
-# ============================================================
-# 5. ENTRY POINT CHIAMATO DA prepare_whatsapp_message
-# ============================================================
+
 
 def respond(
     state: dict,
@@ -414,28 +354,19 @@ def respond(
     customer: dict,
     knowledge: dict,
 ) -> tuple[dict, str, list | None]:
-
     tenant_id = tenant["id"]
     customer_id = customer["id"]
     tz_name = tenant.get("timezone") or "Europe/Rome"
     min_lead_hours = int(tenant.get("min_lead_hours") or 2)
-
     user_input = (button_reply_id or message_text or "").strip()
 
-    # Legge il tempo di reset del messaggio di benvenuto
-    # Default: 720 minuti = 12 ore
-
     tenant_info = _parse_tenant_info(tenant)
-
     try:
-        reset_minutes = int(
-            tenant_info.get("welcome_reset_minutes", 720)
-        )
+        reset_minutes = int(tenant_info.get("welcome_reset_minutes", 720))
     except (ValueError, TypeError):
         reset_minutes = 720
 
     sb = get_supabase()
-
     services = (
         sb.table("services")
         .select("id, name, duration_minutes, price")
@@ -445,163 +376,100 @@ def respond(
         .execute()
         .data or list()
     )
-
-    services_by_name = {
-        s["name"].strip().lower(): s
-        for s in services
-    }
-
-    default_duration = (
-        services[0]["duration_minutes"]
-        if services else 30
-    )
+    services_by_name = {s["name"].strip().lower(): s for s in services}
+    default_duration = services[0]["duration_minutes"] if services else 30
 
     services_text = "\n".join(
-        [
-            f"- {s['name']} ({s['duration_minutes']} min, {s.get('price') or 0}€)"
-            for s in services
-        ]
+        [f"- {s['name']} ({s['duration_minutes']} min, {s.get('price') or 0}€)" for s in services]
     ) or "- Consulenza standard (30 min)"
 
-    customer_name = (
-        customer.get("full_name") or ""
-    ).strip()
-
+    customer_name = (customer.get("full_name") or "").strip()
     customer_info = (
         f"Nome titolare numero WhatsApp: {customer_name}"
         if customer_name
         else "Nome titolare numero WhatsApp: SCONOSCIUTO (chiedi nome e cognome prima di confermare)."
     )
-    history = list(state.get("messages", list()))
 
+    prompt_parts = [
+        f"Sei {tenant.get('assistant_name', 'Assistente')}, l'assistente virtuale di {tenant.get('business_name')}.",
+        "Rispondi su WhatsApp in italiano, in modo breve, naturale e cortese (usa il tu, messaggi concisi).\n",
+        _build_30_days_calendar(tz_name) + "\n",
+        "ORARI SETTIMANALI DELLO STUDIO:",
+        _build_working_hours_summary(tenant_id) + "\n",
+        customer_info + "\n",
+        "SERVIZI DISPONIBILI:",
+        services_text + "\n",
+        "INFO STUDIO:",
+        json.dumps(knowledge, ensure_ascii=False) + "\n",
+        "REGOLE OPERATIVE OBBLIGATORIE:",
+        "1. LIMITE MASSIMO 2 PRENOTAZIONI: Un cliente può avere al massimo 2 appuntamenti futuri attivi. Quando il cliente chiede di fissare un NUOVO appuntamento, chiama subito get_my_appointments: se ha già 2 appuntamenti futuri, informalo subito che ha già due appuntamenti fissati, che non è possibile aggiungerne un terzo via WhatsApp e consigliali di contattare direttamente lo studio.",
+        "2. Rispetta sempre gli ORARI SETTIMANALI DELLO STUDIO: se il cliente chiede una fascia oraria in cui lo studio è chiuso (es. pomeriggio quando lo studio è aperto solo la mattina), diglielo chiaramente subito.",
+        "3. Per spostare o cancellare un appuntamento, chiama SEMPRE prima get_my_appointments. Se il cliente ha più appuntamenti, chiedi quale vuole modificare.",
+        "4. Verifica sempre la disponibilità con check_free_slots prima di proporre orari. Non inventare mai orari non presenti nei risultati del tool.",
+        "5. Mantieni sempre il contesto della data di cui state parlando: se hai appena proposto una data (es. 8 dicembre alle 09:00) e il cliente dice 'facciamo alle 9:30', controlla con check_free_slots le 09:30 DI QUELLA STESSA DATA, non cambiare giorno senza motivo.",
+        "6. Prima di chiamare book_appointment, assicurati di avere: servizio, giorno, orario e nome e cognome della persona per cui si prenota (person_name).",
+        "7. Prima di chiamare book_appointment, reschedule_appointment o cancel_appointment, fai un breve riepilogo e chiedi conferma esplicita al cliente (es. 'Confermi?').",
+    ]
+    system_prompt = "\n".join(prompt_parts)
+
+    history = list(state.get("messages", list()))
     tz = ZoneInfo(tz_name)
     now_dt = datetime.now(tz)
 
-    # Verifica se è il primo messaggio o se è trascorso
-    # il tempo di reset configurato
-
     is_first_reply = len(history) == 0
     last_ts = state.get("last_interaction_at")
-
     if not is_first_reply and last_ts and reset_minutes > 0:
         try:
             last_dt = datetime.fromisoformat(last_ts)
-
             if (now_dt - last_dt) >= timedelta(minutes=reset_minutes):
                 is_first_reply = True
-
         except Exception:
             pass
 
-    history.append({
-        "role": "user",
-        "content": user_input,
-    })
+    history.append({"role": "user", "content": user_input})
+    messages = [{"role": "system", "content": system_prompt}] + history
 
-    messages = [
-        {"role": "system", "content": system_prompt}
-    ] + history
-
-    welcome_prefix = (
-        _build_tenant_welcome_header(tenant, knowledge)
-        if is_first_reply else ""
-    )
-
-    # ========================================================
-    # CICLO PRINCIPALE OPENAI
-    # ========================================================
+    welcome_prefix = _build_tenant_welcome_header(tenant, knowledge) if is_first_reply else ""
 
     for _ in range(5):
-
         response = client.chat.completions.create(
             model="gpt-4o",
             messages=messages,
             tools=TOOLS,
             temperature=0.1,
         )
-
         msg = response.choices[0].message
 
         if not msg.tool_calls:
-
             raw_reply = msg.content or "Come posso aiutarti?"
-
-            final_reply = (
-                f"{welcome_prefix}{raw_reply}"
-                if welcome_prefix else raw_reply
-            )
-
-            history.append({
-                "role": "assistant",
-                "content": final_reply,
-            })
-
+            final_reply = f"{welcome_prefix}{raw_reply}" if welcome_prefix else raw_reply
+            history.append({"role": "assistant", "content": final_reply})
             new_ctx = {
                 "messages": history[-20:],
                 "last_interaction_at": now_dt.isoformat(),
             }
-
             return new_ctx, final_reply, None
 
-        messages.append(
-            msg.model_dump(exclude_none=True)
-        )
-
-        # ====================================================
-        # ESECUZIONE TOOLS
-        # ====================================================
+        messages.append(msg.model_dump(exclude_none=True))
 
         for tc in msg.tool_calls:
-
             fn_name = tc.function.name
-
-            args = json.loads(
-                tc.function.arguments or "{}"
-            )
-
+            args = json.loads(tc.function.arguments or "{}")
             try:
-
-                # --------------------------------------------
-                # RECUPERA APPUNTAMENTI
-                # --------------------------------------------
-
                 if fn_name == "get_my_appointments":
-
-                    appts = list_upcoming_for_customer(
-                        tenant_id,
-                        customer_id,
-                        limit=5,
-                        tz_name=tz_name,
-                    )
-
+                    appts = list_upcoming_for_customer(tenant_id, customer_id, limit=5, tz_name=tz_name)
                     for a in appts:
                         if a.get("person_name"):
-                            _sync_customer_persons(
-                                customer,
-                                a["person_name"],
-                            )
-
+                            _sync_customer_persons(customer, a["person_name"])
                     tool_result = {
                         "appointments": appts,
                         "active_future_count": len(appts),
                         "max_allowed": 2,
                     }
 
-                # --------------------------------------------
-                # VERIFICA DISPONIBILITÀ
-                # --------------------------------------------
-
                 elif fn_name == "check_free_slots":
-
-                    srv = services_by_name.get(
-                        (args.get("service_name") or "").strip().lower()
-                    )
-
-                    dur = (
-                        srv["duration_minutes"]
-                        if srv else default_duration
-                    )
-
+                    srv = services_by_name.get((args.get("service_name") or "").strip().lower())
+                    dur = srv["duration_minutes"] if srv else default_duration
                     slots_map = _compute_free_slots_range(
                         tenant_id,
                         args["date_from"],
@@ -610,91 +478,38 @@ def respond(
                         tz_name,
                         min_lead_hours,
                     )
-
-                    tool_result = {
-                        "available_slots_by_date": slots_map
-                    }
-
-                # --------------------------------------------
-                # NUOVA PRENOTAZIONE
-                # --------------------------------------------
+                    tool_result = {"available_slots_by_date": slots_map}
 
                 elif fn_name == "book_appointment":
-
-                    existing = list_upcoming_for_customer(
-                        tenant_id,
-                        customer_id,
-                        limit=5,
-                        tz_name=tz_name,
-                    )
-
+                    existing = list_upcoming_for_customer(tenant_id, customer_id, limit=5, tz_name=tz_name)
                     if len(existing) >= 2:
-
                         tool_result = {
-                            "error": (
-                                "LIMITE_RAGGIUNTO: Il cliente ha già "
-                                "2 appuntamenti futuri fissati. "
-                                "Non è possibile fissarne un terzo."
-                            )
+                            "error": "LIMITE_RAGGIUNTO: Il cliente ha già 2 appuntamenti futuri fissati. Non è possibile fissarne un terzo; consiglia di contattare direttamente lo studio."
                         }
-
                     else:
-
-                        srv_key = (
-                            args.get("service_name") or ""
-                        ).strip().lower()
-
-                        srv = (
-                            services_by_name.get(srv_key)
-                            or (services[0] if services else None)
-                        )
-
-                        p_name = (
-                            args.get("person_name")
-                            or customer_name
-                            or ""
-                        ).strip()
+                        srv_key = (args.get("service_name") or "").strip().lower()
+                        srv = services_by_name.get(srv_key) or (services[0] if services else None)
+                        p_name = (args.get("person_name") or customer_name or "").strip()
 
                         if p_name:
-                            _sync_customer_persons(
-                                customer,
-                                p_name,
-                            )
+                            _sync_customer_persons(customer, p_name)
 
                         res = create_appointment(
                             tenant_id=tenant_id,
                             appointment_date=args["date"],
                             appointment_time=args["time"],
-                            duration_minutes=(
-                                srv["duration_minutes"]
-                                if srv else default_duration
-                            ),
+                            duration_minutes=srv["duration_minutes"] if srv else default_duration,
                             source="manual",
                             customer_id=customer_id,
                             phone_number=customer.get("phone_number"),
-                            service=(
-                                srv["name"]
-                                if srv else args.get("service_name")
-                            ),
-                            service_id=(
-                                srv["id"]
-                                if srv else None
-                            ),
+                            service=srv["name"] if srv else args.get("service_name"),
+                            service_id=srv["id"] if srv else None,
                             person_name=p_name or None,
                             notes="Prenotato via WhatsApp AI",
                         )
-
-                        tool_result = {
-                            "status": "confirmed",
-                            "appointment": res,
-                        }
-
-                # --------------------------------------------
-                # SPOSTAMENTO APPUNTAMENTO
-                # --------------------------------------------
+                        tool_result = {"status": "confirmed", "appointment": res}
 
                 elif fn_name == "reschedule_appointment":
-
                     res = reschedule_owned_appointment(
                         tenant_id=tenant_id,
                         customer_id=customer_id,
@@ -703,91 +518,37 @@ def respond(
                         appointment_time=args["new_time"],
                         timezone=tz_name,
                     )
-
-                    tool_result = {
-                        "status": (
-                            "rescheduled" if res else "not_found"
-                        ),
-                        "appointment": res,
-                    }
-
-                # --------------------------------------------
-                # CANCELLAZIONE APPUNTAMENTO
-                # --------------------------------------------
+                    tool_result = {"status": "rescheduled" if res else "not_found", "appointment": res}
 
                 elif fn_name == "cancel_appointment":
-
                     res = cancel_owned_future_appointment(
                         tenant_id=tenant_id,
                         customer_id=customer_id,
                         appointment_id=args["appointment_id"],
                         tz_name=tz_name,
                     )
-
-                    tool_result = {
-                        "status": (
-                            "cancelled" if res else "not_found"
-                        )
-                    }
+                    tool_result = {"status": "cancelled" if res else "not_found"}
 
                 else:
-
-                    tool_result = {
-                        "error": "Funzione non valida"
-                    }
+                    tool_result = {"error": "Funzione non valida"}
 
             except Exception as exc:
-
                 if is_overlap_error(exc):
-
-                    tool_result = {
-                        "error": (
-                            "Slot appena occupato da un altro cliente, "
-                            "scegli un altro orario."
-                        )
-                    }
-
+                    tool_result = {"error": "Slot appena occupato da un altro cliente, scegli un altro orario."}
                 else:
-
-                    tool_result = {
-                        "error": str(exc)
-                    }
-
-            # -----------------------------------------------
-            # RISULTATO TOOL
-            # -----------------------------------------------
+                    tool_result = {"error": str(exc)}
 
             messages.append({
                 "role": "tool",
                 "tool_call_id": tc.id,
-                "content": json.dumps(
-                    tool_result,
-                    ensure_ascii=False,
-                    default=str,
-                ),
+                "content": json.dumps(tool_result, ensure_ascii=False, default=str),
             })
 
-    # ========================================================
-    # RISPOSTA DI FALLBACK
-    # ========================================================
-
-    fallback = (
-        "Scusa, ho avuto un piccolo problema tecnico. Puoi ripetere?"
-    )
-
-    final_fallback = (
-        f"{welcome_prefix}{fallback}"
-        if welcome_prefix else fallback
-    )
-
-    history.append({
-        "role": "assistant",
-        "content": final_fallback,
-    })
-
+    fallback = "Scusa, ho avuto un piccolo problema tecnico. Puoi ripetere?"
+    final_fallback = f"{welcome_prefix}{fallback}" if welcome_prefix else fallback
+    history.append({"role": "assistant", "content": final_fallback})
     new_ctx = {
         "messages": history[-20:],
         "last_interaction_at": now_dt.isoformat(),
     }
-
     return new_ctx, final_fallback, None
