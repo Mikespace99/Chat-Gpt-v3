@@ -288,7 +288,7 @@ TOOLS = [
 ]
 
 def _build_tenant_welcome_header(tenant: dict, knowledge: dict) -> str:
-    """Costruisce l'intestazione con i dati del tenant da mostrare alla prima risposta."""
+    """Costruisce l'intestazione con i dati del tenant (solo giorni di apertura)."""
     business_name = (tenant.get("business_name") or "").strip()
     specialty = (tenant.get("specialty") or "").strip()
     info = tenant.get("info") or {}
@@ -332,10 +332,17 @@ def _build_tenant_welcome_header(tenant: dict, knowledge: dict) -> str:
     if contacts:
         lines.append(" | ".join(contacts))
 
-    # Orari sintetici da knowledge
+    # Orari: mostra SOLO i giorni in cui è realmente aperto e uniforma i trattini
     wh_text = (knowledge.get("working_hours_text") or "").strip()
     if wh_text and "Nessun orario" not in wh_text:
-        lines.append(f"\n🕒 *Orari di apertura:*\n{wh_text}")
+        open_days = []
+        for line in wh_text.splitlines():
+            if not line.lower().endswith("chiuso"):
+                # Sostituisce il trattino lungo '–' con '-' per evitare link spezzati su WhatsApp
+                clean_line = line.replace("–", "-").replace(" · ", " / ")
+                open_days.append(clean_line)
+        if open_days:
+            lines.append("\n🕒 *Orari di apertura:*\n" + "\n".join(open_days))
 
     if not lines:
         return ""
