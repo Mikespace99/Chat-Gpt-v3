@@ -287,6 +287,60 @@ TOOLS = [
     },
 ]
 
+def _build_tenant_welcome_header(tenant: dict, knowledge: dict) -> str:
+    """Costruisce l'intestazione con i dati del tenant da mostrare alla prima risposta."""
+    business_name = (tenant.get("business_name") or "").strip()
+    specialty = (tenant.get("specialty") or "").strip()
+    info = tenant.get("info") or {}
+    if isinstance(info, str):
+        try:
+            info = json.loads(info)
+        except Exception:
+            info = {}
+
+    phone = (info.get("phone") or info.get("whatsapp_number") or "").strip()
+    email = (info.get("email") or "").strip()
+    website = (info.get("website") or "").strip()
+
+    lines = []
+    if business_name:
+        header = f"🏢 *{business_name}*"
+        if specialty:
+            header += f" – _{specialty}_"
+        lines.append(header)
+
+    # Sedi da knowledge (tabella locations)
+    locations = knowledge.get("locations") or []
+    if locations:
+        for loc in locations:
+            loc_name = (loc.get("name") or "").strip()
+            city = (loc.get("city") or "").strip()
+            address = (loc.get("address") or "").strip()
+            addr_parts = [p for p in [address, city] if p]
+            if addr_parts:
+                prefix = f"📍 *{loc_name}:* " if (loc_name and len(locations) > 1) else "📍 "
+                lines.append(f"{prefix}{', '.join(addr_parts)}")
+
+    # Contatti da tenant.info
+    contacts = []
+    if phone:
+        contacts.append(f"📞 {phone}")
+    if email:
+        contacts.append(f"✉️ {email}")
+    if website:
+        contacts.append(f"🌐 {website}")
+    if contacts:
+        lines.append(" | ".join(contacts))
+
+    # Orari sintetici da knowledge
+    wh_text = (knowledge.get("working_hours_text") or "").strip()
+    if wh_text and "Nessun orario" not in wh_text:
+        lines.append(f"\n🕒 *Orari di apertura:*\n{wh_text}")
+
+    if not lines:
+        return ""
+
+    return "\n".join(lines) + "\n\n───────────────\n\n"
 
 # ==============================================================================
 # 5. ENTRY POINT CHIAMATO DA prepare_whatsapp_message
@@ -356,8 +410,12 @@ REGOLE OPERATIVE OBBLIGATORIE:
 """
 
     history = list(state.get("messages", list()))
+    is_first_reply = len(history) == 0  # True solo al primo messaggio della conversazione
+
     history.append({"role": "user", "content": user_input})
     messages = [{"role": "system", "content": system_prompt}] + history
+
+    welcome_prefix = _build_tenant_welcome_header(tenant, knowledge) if is_first_reply else ""
 
     for _ in range(5):
         response = client.chat.completions.create(
@@ -369,9 +427,10 @@ REGOLE OPERATIVE OBBLIGATORIE:
         msg = response.choices[0].message
 
         if not msg.tool_calls:
-            reply_text = msg.content or "Come posso aiutarti?"
-            history.append({"role": "assistant", "content": reply_text})
-            return {"messages": history[-20:]}, reply_text, None
+            raw_reply = msg.content or "Come posso aiutarti?"
+            final_reply = f"{welcome_prefix}{raw_reply}" if welcome_prefix else raw_reply
+            history.append({"role": "assistant", "content": final_reply})
+            return {"messages": history[-20:]}, final_reply, None
 
         messages.append(msg.model_dump(exclude_none=True))
 
@@ -404,7 +463,6 @@ REGOLE OPERATIVE OBBLIGATORIE:
                     tool_result = {"available_slots_by_date": slots_map}
 
                 elif fn_name == "book_appointment":
-                    # Controllo rigido lato Python: max 2 appuntamenti futuri
                     existing = list_upcoming_for_customer(tenant_id, customer_id, limit=5, tz_name=tz_name)
                     if len(existing) >= 2:
                         tool_result = {
@@ -469,5 +527,6 @@ REGOLE OPERATIVE OBBLIGATORIE:
             })
 
     fallback = "Scusa, ho avuto un piccolo problema tecnico. Puoi ripetere?"
-    history.append({"role": "assistant", "content": fallback})
-    return {"messages": history[-20:]}, fallback, None
+    final_fallback = f"{welcome_prefix}{fallback}" if welcome_prefix else fallback
+    history.append({"role": "assistant", "content": final_fallback})
+    return {"messages": history[-20:]}, final_fallback, None
