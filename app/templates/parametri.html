@@ -182,3 +182,31 @@ document.getElementById("btn-save").addEventListener("click", async () => {
     locations: currentFullConfig.locations || [],
     working_hours: currentFullConfig.working_hours || [],
     services: currentFullConfig.services || [],
+    exceptions: currentFullConfig.exceptions || [],
+    holidays: (currentFullConfig.holidays || []).map(h => ({
+      holiday_id: h.id || h.holiday_id,
+      enabled: h.enabled !== false,
+    })),
+    mark_completed: Boolean(t.onboarding_completed),
+  };
+
+  try {
+    const res = await fetch("/api/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error("Errore durante il salvataggio");
+    showAlert("Parametri salvati correttamente!");
+    await loadParams();
+  } catch (err) {
+    showAlert("Errore: " + err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Salva Parametri";
+  }
+});
+
+document.addEventListener("DOMContentLoaded", loadParams);
+</script>
+{% endblock %}
