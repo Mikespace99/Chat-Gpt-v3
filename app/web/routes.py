@@ -213,6 +213,20 @@ async def onboarding_page(request: Request):
     )
 
 
+@router.get("/parametri", response_class=HTMLResponse)
+async def parametri_page(request: Request):
+    user = get_current_user(request)
+    if not user:
+        return RedirectResponse("/login", status_code=302)
+    tenant = get_tenant_by_owner(user["id"])
+    if not tenant or not tenant.get("onboarding_completed"):
+        return RedirectResponse("/onboarding", status_code=302)
+    return templates.TemplateResponse(
+        request=request, name="parametri.html", context={"tenant": tenant, "active_page": "parametri"}
+    )
+
+
+
 @router.get("/dashboard", response_class=HTMLResponse)
 async def dashboard_page(request: Request):
     user = get_current_user(request)
