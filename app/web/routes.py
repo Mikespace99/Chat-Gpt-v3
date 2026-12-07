@@ -77,8 +77,9 @@ class TenantData(BaseModel):
     min_lead_hours: Optional[int] = 2
     max_appointments_per_day: Optional[int] = 12
     slot_search_days: Optional[int] = 30
-    phone: Optional[str] = None          # senza +39
-    whatsapp_number: Optional[str] = None  # senza +39
+    welcome_reset_minutes: Optional[int] = 720  # <-- NUOVO PARAMETRO
+    phone: Optional[str] = None
+    whatsapp_number: Optional[str] = None
     email: Optional[str] = None
     phone_number_id: Optional[str] = None
     access_token: Optional[str] = None
@@ -348,6 +349,7 @@ async def api_get_config(request: Request):
 
 @router.put("/api/config")
 async def api_save_config(body: FullConfigIn, request: Request):
+
     user = require_user(request)
     tenant = get_tenant_by_owner(user["id"])
     if not tenant:
@@ -356,8 +358,13 @@ async def api_save_config(body: FullConfigIn, request: Request):
     tenant_id = tenant["id"]
     t = body.tenant
 
-    # Costruisci info jsonb
+# Costruisci info jsonb
     info = dict(tenant.get("info") or {})
+    if t.info:
+        info.update(t.info)  # Unisce eventuali nuovi parametri futuri passati in info
+    if t.welcome_reset_minutes is not None:
+        info["welcome_reset_minutes"] = int(t.welcome_reset_minutes)
+   
     if t.phone is not None:
         # salviamo solo le cifre; il +39 lo aggiungiamo in lettura se serve
         info["phone"] = t.phone.strip().replace(" ", "").replace("+39", "")
