@@ -265,8 +265,6 @@ def _compute_free_slots_range(
             result[iso_d] = slots
         curr_d += timedelta(days=1)
     return result
-
-
 TOOLS = [
     {
         "type": "function",
@@ -292,10 +290,6 @@ TOOLS = [
             },
         },
     },
-    {
-        "type": "function",
-        "function": {
-            "name": "book_appointment",
     {
         "type": "function",
         "function": {
@@ -430,7 +424,6 @@ def respond(
     messages = [{"role": "system", "content": system_prompt}] + history
 
     welcome_prefix = _build_tenant_welcome_header(tenant, knowledge) if is_first_reply else ""
-
     for _ in range(5):
         response = client.chat.completions.create(
             model="gpt-4o",
@@ -552,3 +545,4 @@ def respond(
         "last_interaction_at": now_dt.isoformat(),
     }
     return new_ctx, final_fallback, None
+
