@@ -509,7 +509,7 @@ def respond(
         if is_first_reply else ""
     )
 
-    for _ in range(5):
+       for _ in range(5):
 
         response = client.chat.completions.create(
             model="gpt-4o",
@@ -554,7 +554,120 @@ def respond(
             )
 
             try:
-                                elif fn_name == "reschedule_appointment":
+
+                if fn_name == "get_my_appointments":
+
+                    appts = list_upcoming_for_customer(
+                        tenant_id,
+                        customer_id,
+                        limit=5,
+                        tz_name=tz_name,
+                    )
+
+                    for a in appts:
+                        if a.get("person_name"):
+                            _sync_customer_persons(
+                                customer,
+                                a["person_name"],
+                            )
+
+                    tool_result = {
+                        "appointments": appts,
+                        "active_future_count": len(appts),
+                        "max_allowed": 2,
+                    }
+
+                elif fn_name == "check_free_slots":
+
+                    srv = services_by_name.get(
+                        (args.get("service_name") or "").strip().lower()
+                    )
+
+                    dur = (
+                        srv["duration_minutes"]
+                        if srv else default_duration
+                    )
+
+                    slots_map = _compute_free_slots_range(
+                        tenant_id,
+                        args["date_from"],
+                        args["date_to"],
+                        dur,
+                        tz_name,
+                        min_lead_hours,
+                    )
+
+                    tool_result = {
+                        "available_slots_by_date": slots_map
+                    }
+
+                elif fn_name == "book_appointment":
+
+                    existing = list_upcoming_for_customer(
+                        tenant_id,
+                        customer_id,
+                        limit=5,
+                        tz_name=tz_name,
+                    )
+
+                    if len(existing) >= 2:
+
+                        tool_result = {
+                            "error": "LIMITE_RAGGIUNTO: Il cliente ha già 2 appuntamenti futuri fissati."
+                        }
+
+                    else:
+
+                        srv_key = (
+                            args.get("service_name") or ""
+                        ).strip().lower()
+
+                        srv = (
+                            services_by_name.get(srv_key)
+                            or (services[0] if services else None)
+                        )
+
+                        p_name = (
+                            args.get("person_name")
+                            or customer_name
+                            or ""
+                        ).strip()
+
+                        if p_name:
+                            _sync_customer_persons(
+                                customer,
+                                p_name,
+                            )
+
+                        res = create_appointment(
+                            tenant_id=tenant_id,
+                            appointment_date=args["date"],
+                            appointment_time=args["time"],
+                            duration_minutes=(
+                                srv["duration_minutes"]
+                                if srv else default_duration
+                            ),
+                            source="manual",
+                            customer_id=customer_id,
+                            phone_number=customer.get("phone_number"),
+                            service=(
+                                srv["name"]
+                                if srv else args.get("service_name")
+                            ),
+                            service_id=(
+                                srv["id"]
+                                if srv else None
+                            ),
+                            person_name=p_name or None,
+                            notes="Prenotato via WhatsApp AI",
+                        )
+
+                        tool_result = {
+                            "status": "confirmed",
+                            "appointment": res,
+                        }
+
+                elif fn_name == "reschedule_appointment":
 
                     res = reschedule_owned_appointment(
                         tenant_id=tenant_id,
